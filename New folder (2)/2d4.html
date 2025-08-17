@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Steel Siege — HTML5 Tank Game</title>
+  <style>
+    :root{
+      --bg:#0b0f1a;--panel:#0e1425d0;--text:#e5e7eb;--muted:#93a7c1;--accent:#60a5fa;--accent2:#34d399;--danger:#ef4444;--warn:#f59e0b;
+      --radius:18px;--shadow:0 10px 30px rgba(0,0,0,.35);
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{margin:0;display:grid;place-items:center;background:radial-gradient(1200px 800px at 50% -200px,#13203a 0%,var(--bg) 60%);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,Noto Sans,sans-serif;overflow:hidden}
+    .wrap{width:min(100vw,1024px);height:min(100vh,600px);aspect-ratio:16/9;position:relative;padding:10px}
+    canvas{width:100%;height:100%;background:linear-gradient(#0a1224,#0a1121 60%,#0a1224);border-radius:var(--radius);box-shadow:var(--shadow)}
+    .hud{position:absolute;inset:0;padding:10px;display:grid;grid-template-rows:auto 1fr auto;pointer-events:none}
+    .top{display:flex;gap:8px;justify-content:space-between;align-items:center}
+    .badges{display:flex;gap:8px;align-items:center}
+    .badge{background:#0b132acc;border:1px solid #1f2a44;color:var(--text);padding:6px 10px;border-radius:999px;font-weight:700;font-size:12px;letter-spacing:.3px;display:inline-flex;gap:8px;align-items:center;box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 2px 10px rgba(0,0,0,.2);pointer-events:auto}
+    .controls{display:flex;gap:8px}
+    button{pointer-events:auto;appearance:none;border:0;outline:0;cursor:pointer;background:linear-gradient(180deg,#0b132a,#0b142d);color:var(--text);border:1px solid #1f2a44;padding:8px 12px;border-radius:12px;font-weight:800;box-shadow:var(--shadow),inset 0 1px 0 rgba(255,255,255,.06);transition:transform .06s ease,filter .15s}
+    button:hover{filter:brightness(1.08)}
+    button:active{transform:translateY(1px) scale(.99)}
+    .primary{background:linear-gradient(180deg,#0ea5e9,#0284c7);border-color:#0369a1;color:#031e33}
+    .danger{background:linear-gradient(180deg,#ef4444,#b91c1c);border-color:#7f1d1d}
+    .panel{position:absolute;inset:0;display:grid;place-items:center;background:rgba(2,6,23,.35);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);pointer-events:auto}
+    .card{width:min(92%,640px);background:var(--panel);border:1px solid #1f2a44;border-radius:24px;padding:22px;box-shadow:var(--shadow)}
+    h1{margin:0 0 10px;font-size:28px}
+    h2{margin:0 0 6px;font-size:18px;color:var(--muted)}
+    .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+    .center{text-align:center}
+    .kbd{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;background:#0b132a;padding:2px 6px;border-radius:6px;border:1px solid #1f2a44}
+
+    /* Twin-stick touch controls */
+    .sticks{position:absolute;inset:auto 10px 10px 10px;display:flex;justify-content:space-between;gap:10px;pointer-events:none}
+    .stick{width:120px;height:120px;border-radius:999px;border:1px dashed #1f2a44;background:#0b132a99;display:grid;place-items:center;color:#93a7c1;font-weight:900;user-select:none;pointer-events:auto;touch-action:none}
+    .stick .dot{width:36px;height:36px;border-radius:999px;background:#1f2a44}
+    .fireBtn{position:absolute;right:20px;bottom:140px;width:90px;height:90px;border-radius:50%;background:linear-gradient(180deg,#22c55e,#16a34a);border:1px solid #065f46;display:grid;place-items:center;color:#052e22;font-weight:900;pointer-events:auto}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <canvas id="game" width="1024" height="600" aria-label="Steel Siege game area"></canvas>
+
+    <div class="hud" aria-live="polite">
+      <div class="top">
+        <div class="badges">
+          <div class="badge">Score: <span id="score">0</span></div>
+          <div class="badge">Wave: <span id="wave">1</span></div>
+          <div class="badge">Best: <span id="best">0</span></div>
+          <div class="badge" id="mutetag">🔊</div>
+        </div>
+        <div class="controls">
+          <button id="btnPause">Pause</button>
+          <button id="btnReset" class="danger">Reset</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel" id="startPanel">
+      <div class="card">
+        <h1>🛡️ Steel Siege</h1>
+        <p class="center">Top‑down twin‑stick tank action. Survive waves, upgrade via pickups, and beat your best score.</p>
+        <div class="grid">
+          <div>
+            <h2>Keyboard & Mouse</h2>
+            <p>
+              Move: <span class="kbd">W A S D</span><br>
+              Aim: Mouse cursor<br>
+              Fire: <span class="kbd">Left Click</span> / <span class="kbd">Space</span><br>
+              Pause: <span class="kbd">P</span>
+            </p>
+          </div>
+          <div>
+            <h2>Touch</h2>
+            <p>Left stick to move. Right stick to aim; tap Fire to shoot.</p>
+          </div>
+        </div>
+        <div class="center" style="margin-top:10px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+          <button id="btnStart" class="primary">Start Game</button>
+          <button id="btnSound">Toggle Sound</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel" id="gameOverPanel" style="display:none;">
+      <div class="card center">
+        <h1>💥 Tank Destroyed</h1>
+        <p>Score: <b id="finalScore">0</b> — Best: <b id="bestScore">0</b></p>
+        <div style="display:flex;gap:10px;justify-content:center;">
+          <button id="btnAgain" class="primary">Play Again</button>
+          <button id="btnShare">Share</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="sticks">
+      <div id="stickL" class="stick"><div class="dot"></div></div>
+      <div id="stickR" class="stick"><div class="dot"></div></div>
+      <div id="btnFire" class="fireBtn">FIRE</div>
+    </div>
+  </div>
+
+  <script>
+  (()=>{
+    // ===== Utilities =====
+    const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+    const rand=(a,b)=>Math.random()*(b-a)+a;
+    const dist=(a,b,c,d)=>Math.hypot(a-c,b-d);
+    const lerp=(a,b,t)=>a+(b-a)*t;
+
+    // ===== Canvas & DPR =====
+    const canvas=document.getElementById('game');
+    const ctx=canvas.getContext('2d');
+    let DPR=Math.max(1,Math.floor(devicePixelRatio||1));
+    function resize(){
+      const w=canvas.clientWidth,h=canvas.clientHeight;DPR=Math.max(1,Math.floor(devicePixelRatio||1));
+      canvas.width=Math.round(w*DPR);canvas.height=Math.round(h*DPR);ctx.setTransform(DPR,0,0,DPR,0,0);
+    }
+    new ResizeObserver(resize).observe(canvas); resize();
+
+    // ===== Audio =====
+    const AudioCtx=window.AudioContext||window.webkitAudioContext; const audio=new AudioCtx();
+    let audioUnlocked=false; function unlockAudio(){ if(!audioUnlocked){ const o=audio.createOscillator(); const g=audio.createGain(); g.gain.value=0; o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime+0.01); audioUnlocked=true; }}
+    function tone(freq=440,type='square',dur=0.08,vol=0.08){ if(!state.sound) return; const o=audio.createOscillator(); const g=audio.createGain(); o.type=type;o.frequency.value=freq;g.gain.value=0;o.connect(g).connect(audio.destination); const now=audio.currentTime; g.gain.linearRampToValueAtTime(vol,now+0.01); g.gain.exponentialRampToValueAtTime(0.0001,now+dur); o.start(now); o.stop(now+dur+0.02); }
+
+    // ===== Game State =====
+    const state={running:false,paused:false,over:false,time:0,score:0,wave:1,best:+(localStorage.getItem('steel_best')||0),
+                 sound:true,shake:0,entities:[],bullets:[],ebullets:[],explosions:[],pickups:[],
+                 map:[],spawnTimer:0,player:null};
+
+    // ===== Map (simple obstacles) =====
+    function buildMap(){
+      state.map=[ // rectangles {x,y,w,h}
+        {x:200,y:140,w:160,h:24},{x:480,y:120,w:24,h:160},{x:720,y:160,w:180,h:24},
+        {x:160,y:360,w:180,h:24},{x:420,y:420,w:24,h:160},{x:640,y:360,w:200,h:24},
+      ];
+    }
+
+    // ===== Entities =====
+    function makePlayer(){
+      return {type:'player',x:120,y:300,dir:0,turret:0,speed:0,hp:100,maxhp:100,cd:0,reload:220,move:{x:0,y:0}};
+    }
+    function makeEnemy(){
+      const edges=[{x:rand(40,canvas.width/DPR-40),y:40},{x:rand(40,canvas.width/DPR-40),y:canvas.height/DPR-40},{x:40,y:rand(40,canvas.height/DPR-40)},{x:canvas.width/DPR-40,y:rand(40,canvas.height/DPR-40)}];
+      const p=edges[(Math.random()*edges.length)|0];
+      return {type:'enemy',x:p.x,y:p.y,dir:rand(0,Math.PI*2),turret:0,speed:0.9+state.wave*0.05,hp:40+state.wave*6,maxhp:40+state.wave*6,cd:0,reload:900/(1+state.wave*0.1)};
+    }
+
+    // ===== Start & Flow =====
+    const startPanel=document.getElementById('startPanel');
+    const overPanel=document.getElementById('gameOverPanel');
+    const btnStart=document.getElementById('btnStart');
+    const btnSound=document.getElementById('btnSound');
+    const btnPause=document.getElementById('btnPause');
+    const btnReset=document.getElementById('btnReset');
+    const btnAgain=document.getElementById('btnAgain');
+    const btnShare=document.getElementById('btnShare');
+    const muteTag=document.getElementById('mutetag');
+
+    btnStart.onclick=()=>{unlockAudio(); startGame();};
+    btnSound.onclick=()=>{state.sound=!state.sound; updateHUD();};
+    btnPause.onclick=()=>togglePause();
+    btnReset.onclick=()=>{unlockAudio(); startGame();};
+    btnAgain.onclick=()=>{unlockAudio(); startGame();};
+    btnShare.onclick=()=>shareScore();
+
+    function startGame(){
+      state.running=true; state.paused=false; state.over=false; hide(startPanel); hide(overPanel);
+      state.time=0; state.score=0; state.wave=1; state.entities.length=0; state.bullets.length=0; state.ebullets.length=0; state.explosions.length=0; state.pickups.length=0;
+      buildMap();
+      state.player=makePlayer(); state.entities.push(state.player);
+      for(let i=0;i<3;i++) state.entities.push(makeEnemy());
+      state.spawnTimer=2500;
+      updateHUD();
+      tone(660,'triangle',.1,.08);
+    }
+    function togglePause(){ if(!state.running||state.over) return; state.paused=!state.paused; btnPause.textContent=state.paused?'Resume':'Pause'; if(!state.paused) tone(520,'sine',.06,.06); }
+    function gameOver(){ state.over=true; state.running=false; show(overPanel); document.getElementById('finalScore').textContent=state.score|0; state.best=Math.max(state.best,state.score|0); localStorage.setItem('steel_best',state.best); document.getElementById('bestScore').textContent=state.best; tone(140,'sawtooth',.25,.12);} 
+    function shareScore(){ const t=`I scored ${state.score|0} on Steel Siege!`; if(navigator.share) navigator.share({title:'Steel Siege', text:t, url:location.href}).catch(()=>{}); else navigator.clipboard.writeText(t+" "+location.href).then(()=>alert('Copied to clipboard')); }
+
+    function show(el){el.style.display='grid'}; function hide(el){el.style.display='none'};
+
+    function updateHUD(){
+      document.getElementById('score').textContent=state.score|0;
+      document.getElementById('wave').textContent=state.wave;
+      document.getElementById('best').textContent=state.best;
+      muteTag.textContent=state.sound?'🔊':'🔇';
+    }
+
+    // ===== Input (Keyboard/Mouse) =====
+    const keys={};
+    window.addEventListener('keydown',e=>{ keys[e.code]=true; if(e.code==='Space'){ shoot(); e.preventDefault(); } if(e.code==='KeyP') togglePause(); });
+    window.addEventListener('keyup',e=>{ keys[e.code]=false; });
+
+    const mouse={x:0,y:0,down:false};
+    canvas.addEventListener('pointermove',e=>{ const rect=canvas.getBoundingClientRect(); mouse.x=(e.clientX-rect.left); mouse.y=(e.clientY-rect.top);});
+    canvas.addEventListener('pointerdown',e=>{mouse.down=true; unlockAudio(); shoot();});
+    canvas.addEventListener('pointerup',()=>mouse.down=false);
+
+    // ===== Twin‑stick Touch =====
+    const stickL=document.getElementById('stickL');
+    const stickR=document.getElementById('stickR');
+    const btnFire=document.getElementById('btnFire');
+    let stickLState=null, stickRState=null;
+
+    function bindStick(el,isLeft){
+      let id=null, cx=0, cy=0, dx=0, dy=0;
+      const dot=el.querySelector('.dot');
+      const radius=50; const max=40;
+      function setDot(){ dot.style.transform=`translate(${dx}px,${dy}px)`; }
+      el.addEventListener('pointerdown',e=>{ id=e.pointerId; el.setPointerCapture(id); const r=el.getBoundingClientRect(); cx=r.left+r.width/2; cy=r.top+r.height/2; dx=dy=0; setDot(); e.preventDefault(); });
+      el.addEventListener('pointermove',e=>{ if(e.pointerId!==id) return; const vx=clamp(e.clientX-cx,-radius,radius); const vy=clamp(e.clientY-cy,-radius,radius); const len=Math.hypot(vx,vy); const k=len?Math.min(1,max/len):0; dx=vx*k; dy=vy*k; setDot(); if(isLeft) stickLState={x:dx/max,y:dy/max}; else stickRState={x:dx/max,y:dy/max}; });
+      function end(){ if(id==null) return; if(isLeft) stickLState=null; else stickRState=null; id=null; dx=dy=0; setDot(); }
+      el.addEventListener('pointerup',end); el.addEventListener('pointercancel',end); el.addEventListener('pointerleave',end);
+    }
+    bindStick(stickL,true); bindStick(stickR,false);
+    btnFire.addEventListener('pointerdown',()=>{ unlockAudio(); shoot(); });
+
+    // ===== Shooting =====
+    function shoot(){ const p=state.player; if(!p||p.cd>0) return; p.cd=p.reload; const b={x:p.x+Math.cos(p.turret)*26,y:p.y+Math.sin(p.turret)*26,dx:Math.cos(p.turret)*7,dy:Math.sin(p.turret)*7,life:120,from:'player'}; state.bullets.push(b); tone(820,'square',.06,.08); }
+
+    function enemyShoot(e){ if(e.cd>0) return; e.cd=e.reload; const ang=e.turret; const b={x:e.x+Math.cos(ang)*22,y:e.y+Math.sin(ang)*22,dx:Math.cos(ang)*6,dy:Math.sin(ang)*6,life:120,from:'enemy'}; state.ebullets.push(b); tone(360,'square',.05,.06); }
+
+    // ===== Physics & Collisions =====
+    function collideRect(ax,ay,aw,ah,b){ return ax<b.x+b.w && ax+aw>b.x && ay<b.y+b.h && ay+ah>b.y; }
+    function hitWalls(ent){ // simple push-out
+      for(const r of state.map){ if(collideRect(ent.x-14,ent.y-14,28,28,r)){ // entity is 28x28
+          const dx=(ent.x- (r.x+r.w/2)); const dy=(ent.y- (r.y+r.h/2));
+          const px=(r.w/2+14)-Math.abs(dx); const py=(r.h/2+14)-Math.abs(dy);
+          if(px<py){ ent.x += dx>0?px:-px; } else { ent.y += dy>0?py:-py; }
+      }}
+      // keep in bounds
+      ent.x=clamp(ent.x,20,canvas.width/DPR-20); ent.y=clamp(ent.y,20,canvas.height/DPR-20);
+    }
+
+    function bulletVsWalls(b){ for(const r of state.map){ if(b.x>r.x && b.x<r.x+r.w && b.y>r.y && b.y<r.y+r.h) return true; } return false; }
+
+    function damage(ent,amt){ ent.hp-=amt; spawnExplosion(ent.x,ent.y,amt>20?10:6); if(ent.type==='player') state.shake=8; else state.shake=5; if(ent.hp<=0){
+        if(ent.type==='enemy'){ state.score+=20+state.wave*2; if(Math.random()<0.2) spawnPickup(ent.x,ent.y); tone(200,'sawtooth',.1,.08); }
+        if(ent.type==='player'){ gameOver(); }
+        // remove entity
+        const idx=state.entities.indexOf(ent); if(idx>=0) state.entities.splice(idx,1);
+    } updateHUD(); }
+
+    function spawnExplosion(x,y,n=8){ for(let i=0;i<n;i++){ state.explosions.push({x,y,vx:rand(-2,2),vy:rand(-2,2),life:300,color:i%2?'#facc15':'#ef4444'}); } }
+
+    // ===== Pickups =====
+    function spawnPickup(x,y){ const kinds=['heal','rapid']; const k=kinds[(Math.random()*kinds.length)|0]; state.pickups.push({x,y,k,life:800}); }
+
+    function takePickup(p){ const pl=state.player; if(!pl) return; if(dist(pl.x,pl.y,p.x,p.y)<26){ if(p.k==='heal'){ pl.hp=Math.min(pl.maxhp,pl.hp+30); tone(700,'triangle',.08,.08);} else if(p.k==='rapid'){ pl.reload=Math.max(120,pl.reload-50); tone(900,'triangle',.08,.08);} p.life=0; }
+    }
+
+    // ===== Main Update =====
+    function update(dt){ if(!state.running||state.paused) return; state.time+=dt; if(state.shake>0) state.shake=Math.max(0,state.shake-dt*0.02);
+      const p=state.player; if(!p) return;
+
+      // Movement input
+      let mvx=0,mvy=0;
+      if(keys['KeyW']) mvy-=1; if(keys['KeyS']) mvy+=1; if(keys['KeyA']) mvx-=1; if(keys['KeyD']) mvx+=1;
+      if(stickLState){ mvx+=stickLState.x; mvy+=stickLState.y; }
+      const len=Math.hypot(mvx,mvy); if(len>0){ mvx/=len; mvy/=len; }
+      const speed=2.2; p.x+=mvx*speed*dt*0.06; p.y+=mvy*speed*dt*0.06; hitWalls(p);
+
+      // Aim
+      let ax,ay; if(stickRState){ ax=p.x+stickRState.x*100; ay=p.y+stickRState.y*100; } else { ax=mouse.x; ay=mouse.y; }
+      p.turret=Math.atan2(ay-p.y,ax-p.x);
+
+      // Auto-fire if holding mouse
+      if(mouse.down) shoot();
+
+      // Cooldown
+      if(p.cd>0) p.cd-=dt;
+
+      // Enemies AI
+      for(const e of state.entities){ if(e.type!=='enemy') continue; const toP=Math.atan2(p.y-e.y,p.x-e.x); e.turret=toP; // face player
+        // move toward player with basic obstacle slide
+        const ex=Math.cos(toP), ey=Math.sin(toP); e.x+=ex*e.speed*dt*0.05; hitWalls(e); e.y+=ey*e.speed*dt*0.05; hitWalls(e);
+        // fire if in range and line of sight
+        if(dist(e.x,e.y,p.x,p.y)<420 && !lineHitsWall(e.x,e.y,p.x,p.y)) enemyShoot(e);
+        if(e.cd>0) e.cd-=dt;
+      }
+
+      // Bullets
+      for(let i=state.bullets.length-1;i>=0;i--){ const b=state.bullets[i]; b.x+=b.dx; b.y+=b.dy; if(--b.life<=0 || bulletVsWalls(b)){ state.bullets.splice(i,1); continue; }
+        for(const e of state.entities){ if(e.type==='enemy' && dist(b.x,b.y,e.x,e.y)<18){ damage(e,26); state.bullets.splice(i,1); break; }} }
+      for(let i=state.ebullets.length-1;i>=0;i--){ const b=state.ebullets[i]; b.x+=b.dx; b.y+=b.dy; if(--b.life<=0 || bulletVsWalls(b)){ state.ebullets.splice(i,1); continue; }
+        if(dist(b.x,b.y,p.x,p.y)<16){ damage(p,18); state.ebullets.splice(i,1); }}
+
+      // Explosions
+      for(let i=state.explosions.length-1;i>=0;i--){ const ex=state.explosions[i]; ex.x+=ex.vx; ex.y+=ex.vy; ex.vy+=0.02; ex.life-=dt; if(ex.life<=0) state.explosions.splice(i,1); }
+
+      // Pickups
+      for(let i=state.pickups.length-1;i>=0;i--){ const pk=state.pickups[i]; takePickup(pk); pk.life-=dt; if(pk.life<=0) state.pickups.splice(i,1); }
+
+      // Waves & Spawning
+      state.spawnTimer-=dt; if(state.spawnTimer<=0){ state.wave++; const add=2+Math.min(6,(state.wave/2)|0); for(let i=0;i<add;i++) state.entities.push(makeEnemy()); state.spawnTimer=3000- Math.min(1600,state.wave*120); tone(500,'triangle',.1,.08); }
+
+      updateHUD();
+    }
+
+    function lineHitsWall(x1,y1,x2,y2){ // simple step sampling
+      const steps=16; for(let i=1;i<steps;i++){ const t=i/steps; const x=lerp(x1,x2,t), y=lerp(y1,y2,t); for(const r of state.map){ if(x>r.x&&x<r.x+r.w&&y>r.y&&y<r.y+r.h) return true; } } return false; }
+
+    // ===== Render =====
+    function draw(){ const w=canvas.width/DPR, h=canvas.height/DPR;
+      // background grid
+      const grd=ctx.createLinearGradient(0,0,0,h); grd.addColorStop(0,'#0c1428'); grd.addColorStop(1,'#08101f'); ctx.fillStyle=grd; ctx.fillRect(0,0,w,h);
+      ctx.strokeStyle='#0f2248'; ctx.lineWidth=1; ctx.globalAlpha=0.35; for(let x=0;x<w;x+=24){ ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,h); ctx.stroke(); } for(let y=0;y<h;y+=24){ ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(w,y); ctx.stroke(); } ctx.globalAlpha=1;
+
+      // shake
+      const sx=(Math.random()-0.5)*state.shake; const sy=(Math.random()-0.5)*state.shake; ctx.setTransform(DPR,0,0,DPR,sx,sy);
+
+      // obstacles
+      for(const r of state.map){ ctx.fillStyle='#0b1e42'; ctx.fillRect(r.x,r.y,r.w,r.h); ctx.fillStyle='#17366f'; ctx.fillRect(r.x+3,r.y+3,r.w-6,r.h-6); }
+
+      // pickups
+      for(const p of state.pickups){ ctx.beginPath(); ctx.arc(p.x,p.y,10,0,Math.PI*2); ctx.fillStyle=p.k==='heal'?'#22c55e':'#f59e0b'; ctx.fill(); ctx.strokeStyle='#021325'; ctx.stroke(); }
+
+      // player & enemies
+      for(const e of state.entities){ drawTank(e.x,e.y, e.type==='player'?'#34d399':'#60a5fa', e.turret); if(e.type==='player') drawHP(e, '#22c55e'); else drawHP(e,'#60a5fa'); }
+
+      // bullets
+      ctx.fillStyle='#facc15'; for(const b of state.bullets){ ctx.fillRect(b.x-2,b.y-2,4,4); }
+      ctx.fillStyle='#ff6b6b'; for(const b of state.ebullets){ ctx.fillRect(b.x-2,b.y-2,4,4); }
+
+      // explosions
+      for(const ex of state.explosions){ ctx.globalAlpha=Math.max(0,ex.life/300); ctx.fillStyle=ex.color; ctx.fillRect(ex.x,ex.y,3,3); ctx.globalAlpha=1; }
+
+      // player HUD bar
+      if(state.player){ const p=state.player; const bw=160; const x=10, y=canvas.height/DPR-20; ctx.fillStyle='#1f2a44'; ctx.fillRect(x,y,bw,10); ctx.fillStyle='#22c55e'; ctx.fillRect(x,y,bw*(p.hp/p.maxhp),10); ctx.strokeStyle='#0b132a'; ctx.strokeRect(x,y,bw,10); }
+
+      // reset transform
+      ctx.setTransform(DPR,0,0,DPR,0,0);
+    }
+
+    function drawTank(x,y,color,turret){ // hull
+      ctx.save(); ctx.translate(x,y); ctx.fillStyle=color; ctx.fillRect(-16,-14,32,28); ctx.fillStyle='#0b1020'; ctx.fillRect(-10,-10,20,20); // tracks
+      ctx.fillStyle='#13253f'; ctx.fillRect(-18,-14,6,28); ctx.fillRect(12,-14,6,28); // turret
+      ctx.rotate(turret); ctx.fillStyle=color; ctx.fillRect(-8,-8,16,16); ctx.fillStyle='#f8fafc'; ctx.fillRect(8,-3,18,6); ctx.restore();
+    }
+
+    function drawHP(e,c){ const w=28; ctx.fillStyle='#0b132a'; ctx.fillRect(e.x-w/2,e.y-24,w,4); ctx.fillStyle=c; ctx.fillRect(e.x-w/2,e.y-24,w*(e.hp/e.maxhp),4); }
+
+    // ===== Loop =====
+    let last=performance.now();
+    function loop(now){ const dt=clamp(now-last,0,32); last=now; update(dt); draw(); requestAnimationFrame(loop); }
+    requestAnimationFrame(loop);
+
+  })();
+  </script>
+</body>
+</html>

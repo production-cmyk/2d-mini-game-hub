@@ -1,0 +1,498 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Cozy Catcher</title>
+  <style>
+    /* --- overall vibe --- */
+    :root{
+      --bg: #0f1226;
+      --panel: #171a33;
+      --ink: #e9ecff;
+      --muted: #a2a8d3;
+      --accent: #7c6cff;
+      --accent-2: #54d6ff;
+      --good: #5ef38c;
+      --bad: #ff6b6b;
+      --shadow: 0 10px 30px rgba(0,0,0,.35);
+      --radius: 18px;
+    }
+
+    html, body{
+      height:100%;
+      margin:0;
+      background: radial-gradient(1200px 700px at 70% -200px, #1a1f49 0%, var(--bg) 60%);
+      color: var(--ink);
+      font: 16px/1.4 system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji";
+    }
+
+    .wrap{
+      min-height:100%;
+      display:grid;
+      grid-template-rows:auto 1fr auto;
+      align-items:center;
+      justify-items:center;
+      gap:18px;
+      padding:24px 18px 28px;
+    }
+
+    header{
+      width: min(960px, 94vw);
+      display:flex; justify-content:space-between; align-items:center;
+      background: linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,.02));
+      border:1px solid rgba(255,255,255,.06);
+      padding:12px 16px; border-radius: var(--radius);
+      box-shadow: var(--shadow);
+    }
+    header h1{ font-size:20px; margin:0; letter-spacing:.3px; }
+    header .meta{ display:flex; gap:14px; align-items:center; color: var(--muted); font-size:14px; }
+    header .pill{ background: rgba(255,255,255,.06); padding:6px 10px; border-radius:999px; border:1px solid rgba(255,255,255,.08); }
+
+    .stage{
+      position:relative;
+      width:min(480px, 94vw);
+      aspect-ratio: 2 / 3; /* nice phone-y frame */
+      background: linear-gradient(180deg, #121735 0%, #0c0f26 100%);
+      border-radius: calc(var(--radius) + 6px);
+      box-shadow: var(--shadow);
+      border: 1px solid rgba(255,255,255,.08);
+      overflow:hidden;
+    }
+
+    canvas{ width:100%; height:100%; display:block; }
+
+    /* overlay panels (start / pause / game over) */
+    .overlay{
+      position:absolute; inset:0;
+      display:grid;
+      place-items:center;
+      background: radial-gradient(800px 400px at 50% 0%, rgba(124,108,255,.08), transparent 60%),
+                  linear-gradient(180deg, rgba(0,0,0,.55), rgba(0,0,0,.65));
+      color: var(--ink);
+      text-align:center;
+      padding:24px;
+      transition: opacity .2s ease;
+    }
+    .overlay.hidden{ pointer-events:none; opacity:0; }
+
+    .card{
+      background: var(--panel);
+      border:1px solid rgba(255,255,255,.08);
+      padding:18px 18px 14px; border-radius: var(--radius);
+      width:min(360px, 92%);
+      box-shadow: var(--shadow);
+    }
+
+    .card h2{ margin:4px 0 6px; font-size:22px; }
+    .card p{ margin:6px 0; color: var(--muted); }
+    .btn{
+      appearance:none; border:0; cursor:pointer;
+      background: linear-gradient(180deg, var(--accent) 0%, #5a4bff 100%);
+      color:white; padding:10px 14px; border-radius:12px; font-weight:700;
+      box-shadow: 0 8px 18px rgba(124,108,255,.35);
+      width:100%;
+    }
+    .btn:active{ transform: translateY(1px); }
+
+    /* HUD */
+    .hud{
+      position:absolute; inset:10px 10px auto 10px;
+      display:flex; justify-content:space-between; align-items:center;
+      gap:8px; font-weight:700;
+    }
+    .chip{ background: rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.1); padding:6px 10px; border-radius:12px; }
+
+    .controls{
+      margin-top:10px; display:flex; gap:10px; justify-content:center; flex-wrap:wrap;
+      position:absolute; left:0; right:0; bottom:10px;
+      padding:0 10px;
+    }
+    .ctl{
+      flex:1 1 110px; min-width:110px; max-width:200px;
+      background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.1);
+      border-radius:14px; padding:10px 12px; color:var(--ink);
+      display:flex; align-items:center; justify-content:center; gap:8px;
+      user-select:none; -webkit-user-select:none; touch-action:manipulation;
+    }
+    .ctl:active{ filter:brightness(1.1); }
+    .ctl.badge{ background:rgba(255,255,255,.1) }
+
+    footer{ color: var(--muted); font-size:13px; text-align:center; }
+    a{ color: var(--accent-2); text-decoration:none }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>🍓 Cozy Catcher</h1>
+      <div class="meta">
+        <span class="pill">Arrow keys / A·D · ⏯️ P to pause</span>
+        <span class="pill">Touch friendly</span>
+      </div>
+    </header>
+
+    <div class="stage" id="stage">
+      <canvas id="game" width="480" height="720" aria-label="Game canvas"></canvas>
+
+      <div class="hud">
+        <div class="chip">Score: <span id="score">0</span></div>
+        <div class="chip">Best: <span id="best">0</span></div>
+        <div class="chip" id="lives">❤❤❤</div>
+      </div>
+
+      <div class="controls" id="touchCtrls">
+        <button class="ctl" id="leftBtn" aria-label="Move left">⬅️ Left</button>
+        <button class="ctl" id="rightBtn" aria-label="Move right">Right ➡️</button>
+        <button class="ctl badge" id="pauseBtn" aria-label="Pause / resume">⏯️ Pause</button>
+        <button class="ctl badge" id="soundBtn" aria-label="Toggle sound">🔈 Sound</button>
+      </div>
+
+      <!-- Overlays -->
+      <div class="overlay" id="startOverlay">
+        <div class="card">
+          <h2>Catch the good stuff, dodge the spicy stuff 🌶️</h2>
+          <p>Move the basket to catch fruits (<b style="color:var(--good)">+1</b>). Spicy peppers are bad (<b style="color:var(--bad)">-1 life</b>).</p>
+          <p>Keyboard: <b>← →</b> or <b>A · D</b>. Mobile: buttons below. Press <b>P</b> to pause.</p>
+          <p style="opacity:.8">Tip: things get faster over time!</p>
+          <button class="btn" id="startBtn">Start Game</button>
+        </div>
+      </div>
+
+      <div class="overlay hidden" id="pauseOverlay">
+        <div class="card">
+          <h2>Paused</h2>
+          <p>Take a breather. 🍵</p>
+          <button class="btn" id="resumeBtn">Resume</button>
+        </div>
+      </div>
+
+      <div class="overlay hidden" id="gameOverOverlay">
+        <div class="card">
+          <h2>Game Over</h2>
+          <p>Score: <b id="finalScore">0</b> · Best: <b id="finalBest">0</b></p>
+          <button class="btn" id="againBtn">Play Again</button>
+        </div>
+      </div>
+    </div>
+
+    <footer>
+      Made with plain HTML + Canvas + a tiny bit of love. You can view‑source and tweak anything. ✨
+    </footer>
+  </div>
+
+  <script>
+    // Cozy Catcher — tiny canvas game. Intentionally straightforward & commented.
+
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const DPR = Math.min(2, window.devicePixelRatio || 1);
+
+    // Logical game size (will be scaled to device pixels for crispness)
+    const W = 480, H = 720;
+
+    // Fit canvas for HiDPI
+    function fitCanvas(){
+      canvas.width = W * DPR;
+      canvas.height = H * DPR;
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    }
+    fitCanvas();
+    window.addEventListener('resize', fitCanvas);
+
+    // --- Game state ---
+    const state = {
+      playing:false,
+      paused:false,
+      score:0,
+      best: Number(localStorage.getItem('cozy-best')||0),
+      lives:3,
+      time:0,
+      spawnEvery: 950, // ms between spawns; will decrease
+      lastSpawn:0,
+      items:[],
+    };
+
+    // --- Player ---
+    const player = {
+      w: 80, h: 22,
+      x: W/2 - 40,
+      y: H - 90,
+      speed: 5,
+      vx: 0,
+    };
+
+    // Controls
+    const keys = new Set();
+    window.addEventListener('keydown', (e)=>{
+      if(['ArrowLeft','ArrowRight','a','d','A','D','p','P',' '].includes(e.key)) e.preventDefault();
+      if(e.key==='ArrowLeft' || e.key==='a' || e.key==='A') keys.add('left');
+      if(e.key==='ArrowRight' || e.key==='d' || e.key==='D') keys.add('right');
+      if(e.key==='p' || e.key==='P') togglePause();
+    });
+    window.addEventListener('keyup', (e)=>{
+      if(e.key==='ArrowLeft' || e.key==='a' || e.key==='A') keys.delete('left');
+      if(e.key==='ArrowRight' || e.key==='d' || e.key==='D') keys.delete('right');
+    });
+
+    // Touch controls
+    const leftBtn = document.getElementById('leftBtn');
+    const rightBtn = document.getElementById('rightBtn');
+    const pauseBtn = document.getElementById('pauseBtn');
+    const soundBtn = document.getElementById('soundBtn');
+
+    const press = new Set();
+    function bindHold(btn, token){
+      const on = ()=> press.add(token);
+      const off = ()=> press.delete(token);
+      btn.addEventListener('pointerdown', on);
+      btn.addEventListener('pointerup', off);
+      btn.addEventListener('pointerleave', off);
+      btn.addEventListener('pointercancel', off);
+    }
+    bindHold(leftBtn, 'left');
+    bindHold(rightBtn, 'right');
+    pauseBtn.addEventListener('click', ()=> togglePause());
+
+    // --- Simple sounds (WebAudio) ---
+    let audio, muted = false;
+    soundBtn.addEventListener('click', ()=>{ muted = !muted; soundBtn.textContent = muted? '🔇 Sound' : '🔈 Sound'; });
+    function bleep(type='ok'){
+      if(muted) return;
+      try{
+        audio = audio || new (window.AudioContext||window.webkitAudioContext)();
+        const o = audio.createOscillator();
+        const g = audio.createGain();
+        o.connect(g); g.connect(audio.destination);
+        if(type==='ok'){ o.type='sine'; o.frequency.setValueAtTime(880, audio.currentTime); }
+        if(type==='bad'){ o.type='square'; o.frequency.setValueAtTime(140, audio.currentTime); }
+        if(type==='tick'){ o.type='triangle'; o.frequency.setValueAtTime(420, audio.currentTime); }
+        g.gain.setValueAtTime(.0001, audio.currentTime);
+        g.gain.exponentialRampToValueAtTime(.2, audio.currentTime+.02);
+        g.gain.exponentialRampToValueAtTime(.0001, audio.currentTime+.22);
+        o.start(); o.stop(audio.currentTime+.25);
+      }catch(err){ /* audio optional */ }
+    }
+
+    // --- Helpers ---
+    function rand(a,b){ return Math.random()*(b-a)+a; }
+    function clamp(v,a,b){ return Math.max(a, Math.min(b,v)); }
+
+    // Item factory: good fruits & bad peppers
+    function spawn(){
+      const good = Math.random() < 0.75; // 75% fruit, 25% pepper
+      const size = good? 18:20;
+      state.items.push({
+        x: rand(20, W-20), y: -30,
+        vx: rand(-.4,.4), vy: rand(1.2, 2.1),
+        rot: rand(0, Math.PI*2), vr: rand(-.02, .02),
+        good, size
+      });
+    }
+
+    function rectsOverlap(ax, ay, aw, ah, bx, by, bw, bh){
+      return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+    }
+
+    // --- Drawing ---
+    function drawBackground(){
+      // soft gradient sky already in CSS; add stars & ground stripe for depth
+      ctx.save();
+      ctx.globalAlpha = .5;
+      for(let i=0;i<40;i++){
+        const x = (i*97 % W), y = (i*53 % 300) + 40;
+        ctx.fillStyle = 'rgba(255,255,255,.12)';
+        ctx.fillRect(x, y, 2, 2);
+      }
+      ctx.restore();
+
+      // ground
+      ctx.fillStyle = '#0b0e24';
+      ctx.fillRect(0, H-70, W, 70);
+      // subtle line
+      ctx.fillStyle = 'rgba(255,255,255,.06)';
+      ctx.fillRect(0, H-70, W, 2);
+    }
+
+    function drawPlayer(){
+      const {x,y,w,h} = player;
+      // basket body
+      const grd = ctx.createLinearGradient(x, y, x, y+h);
+      grd.addColorStop(0, '#3a2f8a');
+      grd.addColorStop(1, '#2a2366');
+      ctx.fillStyle = grd;
+      roundRect(x, y, w, h, 8);
+      ctx.fill();
+      // rim
+      ctx.strokeStyle = 'rgba(255,255,255,.25)';
+      ctx.lineWidth = 2; roundRect(x+2,y+2,w-4,h-6,6); ctx.stroke();
+    }
+
+    function drawItem(it){
+      ctx.save();
+      ctx.translate(it.x, it.y); ctx.rotate(it.rot);
+      if(it.good){
+        // stylized fruit (circle + leaf)
+        ctx.fillStyle = '#53f29a';
+        circle(0,0,it.size); ctx.fill();
+        ctx.fillStyle = '#2cd180';
+        ellipse(-5,-it.size, 12, 8, -.5);
+      }else{
+        // hot pepper
+        ctx.fillStyle = '#ff5b6e';
+        pepper(0,0,it.size+6);
+      }
+      ctx.restore();
+    }
+
+    function circle(x,y,r){ ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); }
+    function ellipse(x,y,rx,ry,rot){
+      ctx.beginPath();
+      ctx.ellipse(x,y,rx,ry,rot||0,0,Math.PI*2);
+      ctx.fill();
+    }
+    function pepper(x,y,s){
+      ctx.beginPath();
+      ctx.moveTo(x-s*.5,y);
+      ctx.bezierCurveTo(x-s,y-s*.4, x+s*.8,y-s*.6, x+s*.6,y);
+      ctx.bezierCurveTo(x+s*.2,y+s*.6, x-s*.2,y+s*.6, x-s*.1,y+.1);
+      ctx.closePath();
+      ctx.fill();
+      // stem
+      ctx.fillStyle = '#59d08b';
+      ctx.fillRect(x+s*.2,y-s*.6, 6, 10);
+    }
+    function roundRect(x,y,w,h,r){
+      const rr = Math.min(r, w/2, h/2);
+      ctx.beginPath();
+      ctx.moveTo(x+rr,y);
+      ctx.arcTo(x+w,y,x+w,y+h,rr);
+      ctx.arcTo(x+w,y+h,x,y+h,rr);
+      ctx.arcTo(x,y+h,x,y,rr);
+      ctx.arcTo(x,y,x+w,y,rr);
+      ctx.closePath();
+    }
+
+    // --- Overlays / HUD binding ---
+    const $ = (id)=> document.getElementById(id);
+    const startOverlay = $('startOverlay');
+    const pauseOverlay = $('pauseOverlay');
+    const gameOverOverlay = $('gameOverOverlay');
+    const startBtn = $('startBtn');
+    const resumeBtn = $('resumeBtn');
+    const againBtn = $('againBtn');
+
+    const scoreEl = $('score');
+    const bestEl = $('best');
+    const livesEl = $('lives');
+    const finalScore = $('finalScore');
+    const finalBest = $('finalBest');
+
+    bestEl.textContent = state.best;
+
+    startBtn.addEventListener('click', startGame);
+    resumeBtn.addEventListener('click', togglePause);
+    againBtn.addEventListener('click', startGame);
+
+    function show(el){ el.classList.remove('hidden'); }
+    function hide(el){ el.classList.add('hidden'); }
+
+    function startGame(){
+      Object.assign(state, { playing:true, paused:false, score:0, lives:3, time:0, items:[], spawnEvery:950, lastSpawn:0 });
+      scoreEl.textContent = 0; livesEl.textContent = '❤❤❤';
+      hide(startOverlay); hide(gameOverOverlay); hide(pauseOverlay);
+      bleep('tick');
+    }
+
+    function gameOver(){
+      state.playing=false;
+      finalScore.textContent = state.score;
+      state.best = Math.max(state.best, state.score);
+      localStorage.setItem('cozy-best', state.best);
+      finalBest.textContent = state.best;
+      bestEl.textContent = state.best;
+      show(gameOverOverlay);
+    }
+
+    function togglePause(){
+      if(!state.playing) return;
+      state.paused = !state.paused;
+      if(state.paused){ show(pauseOverlay); } else { hide(pauseOverlay); }
+    }
+
+    // --- Main loop ---
+    let last = performance.now();
+    function loop(now){
+      const dt = Math.min(50, now - last); // clamp for tab switching
+      last = now;
+
+      if(state.playing && !state.paused){
+        update(dt);
+        draw();
+        state.time += dt;
+      } else {
+        draw(); // still draw background & player behind overlays
+      }
+      requestAnimationFrame(loop);
+    }
+
+    function update(dt){
+      // Movement
+      const movingLeft = keys.has('left') || press.has('left');
+      const movingRight = keys.has('right') || press.has('right');
+      player.vx = (movingRight?1:0) - (movingLeft?1:0);
+      player.x += player.vx * player.speed * (dt/16);
+      player.x = clamp(player.x, 6, W - player.w - 6);
+
+      // Spawn logic speeds up over time
+      state.lastSpawn += dt;
+      if(state.lastSpawn >= state.spawnEvery){
+        state.lastSpawn = 0; spawn();
+        state.spawnEvery = Math.max(380, state.spawnEvery - 6); // gently harder
+      }
+
+      // Update items
+      for(const it of state.items){
+        it.x += it.vx * (dt/16);
+        it.y += it.vy * (dt/16) * (1 + state.score*0.015);
+        it.rot += it.vr * (dt/16);
+      }
+
+      // Collisions & cleanup
+      const px = player.x, py = player.y, pw = player.w, ph = player.h;
+      for(let i=state.items.length-1;i>=0;i--){
+        const it = state.items[i];
+        const hit = rectsOverlap(px, py, pw, ph, it.x-it.size, it.y-it.size, it.size*2, it.size*2);
+        if(hit){
+          if(it.good){
+            state.score++; scoreEl.textContent = state.score; bleep('ok');
+          }else{
+            state.lives--; livesEl.textContent = '❤❤❤'.slice(0, Math.max(0,state.lives)); bleep('bad');
+            if(state.lives<=0){ gameOver(); }
+          }
+          state.items.splice(i,1);
+          continue;
+        }
+        if(it.y - it.size > H+40){ // missed
+          state.items.splice(i,1);
+        }
+      }
+    }
+
+    function draw(){
+      ctx.clearRect(0,0,W,H);
+      drawBackground();
+      // items
+      for(const it of state.items){ drawItem(it); }
+      // player on top
+      drawPlayer();
+    }
+
+    requestAnimationFrame(loop);
+
+    // Optional: focus canvas to capture keys on tap
+    document.getElementById('stage').addEventListener('pointerdown', ()=> canvas.focus && canvas.focus());
+
+  </script>
+</body>
+</html>
